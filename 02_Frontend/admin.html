@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Console — CartCraft</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body class="admin-body">
+  <div class="admin-shell" id="admin-shell">
+    <!-- Left Sidebar -->
+    <aside class="admin-sidebar" id="admin-sidebar">
+      <div class="admin-brand">
+        <span class="brand-mark"><i data-lucide="shopping-bag"></i></span>
+        <div>
+          <span class="admin-brand-text">CartCraft</span>
+          <span class="admin-brand-sub">Admin Console</span>
+        </div>
+      </div>
+
+      <div class="admin-nav-group">
+        <div class="admin-nav-label">Menu</div>
+        <button class="admin-nav-btn active" data-tab="overview"><i data-lucide="layout-dashboard" class="icon-sm"></i><span>Dashboard</span></button>
+        <button class="admin-nav-btn" data-tab="products"><i data-lucide="box" class="icon-sm"></i><span>Products</span></button>
+        <button class="admin-nav-btn" data-tab="categories"><i data-lucide="tags" class="icon-sm"></i><span>Categories</span></button>
+        <button class="admin-nav-btn" data-tab="orders"><i data-lucide="shopping-bag" class="icon-sm"></i><span>Orders</span></button>
+        <button class="admin-nav-btn" data-tab="inventory"><i data-lucide="warehouse" class="icon-sm"></i><span>Inventory</span></button>
+        <button class="admin-nav-btn" data-tab="payments"><i data-lucide="credit-card" class="icon-sm"></i><span>Payments</span></button>
+      </div>
+
+      <div class="admin-nav-group">
+        <div class="admin-nav-label">Analytics</div>
+        <button class="admin-nav-btn" data-tab="sales"><i data-lucide="bar-chart-3" class="icon-sm"></i><span>Sales Reports</span></button>
+        <button class="admin-nav-btn" data-tab="lowstock">
+          <i data-lucide="alert-triangle" class="icon-sm"></i><span>Low Stock</span>
+          <span class="admin-nav-badge" id="sidebar-low-badge" style="display:none;">0</span>
+        </button>
+        <button class="admin-nav-btn" data-tab="logs"><i data-lucide="activity" class="icon-sm"></i><span>Activity Logs</span></button>
+      </div>
+
+      <div class="admin-sidebar-footer">
+        <a href="/index.html" class="admin-nav-btn"><i data-lucide="store" class="icon-sm"></i><span>View Storefront</span></a>
+        <button class="admin-nav-btn" id="admin-logout-btn"><i data-lucide="log-out" class="icon-sm"></i><span>Sign Out</span></button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="admin-topbar-left">
+          <button class="topbar-icon-btn admin-mobile-toggle" id="admin-menu-btn" style="display:none;" aria-label="Toggle Menu">
+            <i data-lucide="menu"></i>
+          </button>
+          <div class="search-wrap" style="max-width: 380px;">
+            <span class="s-icon"><i data-lucide="search" class="icon-sm"></i></span>
+            <input type="search" id="admin-global-search" placeholder="Quick filter current table..." />
+          </div>
+        </div>
+
+        <div class="admin-topbar-right">
+          <button class="topbar-icon-btn" id="admin-refresh-btn" title="Refresh materialized views">
+            <i data-lucide="refresh-cw" class="icon-sm"></i>
+          </button>
+
+          <div style="position:relative;">
+            <button class="topbar-icon-btn" id="notif-toggle-btn" title="Low stock alerts">
+              <i data-lucide="bell" class="icon-sm"></i>
+              <span class="notif-dot" id="notif-dot" style="display:none;"></span>
+            </button>
+            <div class="notif-popover" id="notif-popover">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                <strong style="font-size:13.5px;color:var(--navy);">Stock Alerts</strong>
+                <span class="badge badge-low-stock" id="notif-count-badge">0 Alerts</span>
+              </div>
+              <div id="notif-list" style="font-size:12.5px;color:var(--ink-secondary);">No low-stock alerts.</div>
+            </div>
+          </div>
+
+          <div class="admin-profile-pill">
+            <div class="avatar-circle" id="admin-avatar">A</div>
+            <div style="line-height:1.2;">
+              <strong style="font-size:12.5px;display:block;color:var(--navy);" id="admin-user-name">Admin</strong>
+              <span style="font-size:10.5px;color:var(--blue);font-weight:700;">Administrator</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main class="admin-content" id="admin-content">
+        <div class="card loading-state"><div class="spinner"></div>Loading dashboard...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Admin Modal -->
+  <div class="modal-backdrop" id="admin-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="admin-modal-title">Edit</h3>
+        <button class="modal-close" onclick="closeAdminModal()"><i data-lucide="x" class="icon-sm"></i></button>
+      </div>
+      <div id="admin-modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script>
+    const CHART_COLORS = ['#2563EB', '#7C3AED', '#0D9488', '#10B981', '#F97316', '#EC4899', '#4F46E5', '#0891B2'];
+    const shell = document.getElementById('admin-shell');
+    const content = document.getElementById('admin-content');
+    let cachedCategories = [];
+    let cachedProducts = [];
+    let activeCharts = [];
+    let activeTab = 'overview';
+
+    function destroyCharts() {
+      activeCharts.forEach((c) => { try { c.destroy(); } catch {} });
+      activeCharts = [];
+    }
+
+    function guardAdmin() {
+      if (!API.isLoggedIn()) {
+        shell.innerHTML = `<div style="width:100%;display:grid;place-items:center;padding:40px 20px;">
+          <div class="card empty-state" style="max-width:480px;width:100%;">
+            <div class="empty-icon"><i data-lucide="shield-alert" class="icon-lg"></i></div>
+            <h2>Admin Sign-In Required</h2>
+            <p style="margin:10px 0 20px;">Please sign in with an administrator account to access CartCraft Admin Console.</p>
+            <a href="/login.html?next=/admin.html" class="btn btn-primary btn-lg">Sign In</a>
+          </div></div>`;
+        initIcons();
+        return false;
+      }
+      if (!API.isAdmin()) {
+        shell.innerHTML = `<div style="width:100%;display:grid;place-items:center;padding:40px 20px;">
+          <div class="card empty-state" style="max-width:500px;width:100%;">
+            <div class="empty-icon" style="background:var(--status-danger-bg);color:var(--red);"><i data-lucide="lock" class="icon-lg"></i></div>
+            <h2>Access Restricted</h2>
+            <p style="margin:10px 0 20px;">Your account (<strong>${escapeHtml(API.getUser().email)}</strong>) does not have administrator privileges.</p>
+            <a href="/dashboard.html" class="btn btn-secondary">Back to Dashboard</a>
+          </div></div>`;
+        initIcons();
+        return false;
+      }
+      const user = API.getUser();
+      document.getElementById('admin-user-name').textContent = user.full_name;
+      document.getElementById('admin-avatar').textContent = (user.full_name || 'A').charAt(0).toUpperCase();
+      return true;
+    }
+
+    function openAdminModal(title, html) {
+      document.getElementById('admin-modal-title').textContent = title;
+      document.getElementById('admin-modal-body').innerHTML = html;
+      document.getElementById('admin-modal').classList.add('open');
+      initIcons();
+    }
+    function closeAdminModal() { document.getElementById('admin-modal').classList.remove('open'); }
+
+    // Wire sidebar, topbar, notifications, search
+    document.querySelectorAll('.admin-nav-btn[data-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.admin-nav-btn[data-tab]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('admin-sidebar').classList.remove('open');
+        activeTab = btn.dataset.tab;
+        document.getElementById('admin-global-search').value = '';
+        loadTab(activeTab);
+      });
+    });
+
+    document.getElementById('admin-menu-btn')?.addEventListener('click', () => {
+      document.getElementById('admin-sidebar').classList.toggle('open');
+    });
+
+    document.getElementById('admin-logout-btn')?.addEventListener('click', () => {
+      API.clearSession();
+      showToast('Signed out of Admin Console');
+      setTimeout(() => (window.location.href = '/index.html'), 300);
+    });
+
+    document.getElementById('notif-toggle-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.getElementById('notif-popover').classList.toggle('open');
+    });
+    document.addEventListener('click', () => {
+      document.getElementById('notif-popover')?.classList.remove('open');
+    });
+
+    document.getElementById('admin-refresh-btn')?.addEventListener('click', async () => {
+      try {
+        await API.get('/admin/reports/sales?refresh=true');
+        showToast('Materialized views refreshed!', 'success');
+        loadTab(activeTab);
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+
+    document.getElementById('admin-global-search')?.addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      content.querySelectorAll('tbody tr').forEach((tr) => {
+        tr.style.display = !q || tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+
+    async function syncAlertsBadge() {
+      try {
+        const res = await API.get('/admin/reports/low-stock');
+        const list = res.products || [];
+        const badge = document.getElementById('sidebar-low-badge');
+        const dot = document.getElementById('notif-dot');
+        const cntBadge = document.getElementById('notif-count-badge');
+        const nList = document.getElementById('notif-list');
+        if (list.length > 0) {
+          badge.style.display = 'inline-block';
+          badge.textContent = String(list.length);
+          dot.style.display = 'block';
+          cntBadge.textContent = `${list.length} ${list.length === 1 ? 'Alert' : 'Alerts'}`;
+          nList.innerHTML = list.map((p) => `
+            <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);">
+              <div><strong style="color:var(--navy);">${escapeHtml(p.product_name)}</strong><div style="font-size:11px;color:var(--ink-muted);">SKU: ${escapeHtml(p.sku)}</div></div>
+              <span class="badge badge-low-stock">${p.quantity_available} left</span>
+            </div>`).join('');
+        } else {
+          badge.style.display = 'none';
+          dot.style.display = 'none';
+          cntBadge.textContent = '0 Alerts';
+          nList.textContent = 'All products are well stocked.';
+        }
+      } catch {}
+    }
+
+    async function loadTab(tab) {
+      destroyCharts();
+      content.innerHTML = `<div class="kpi-grid">
+        <div class="skeleton" style="height:132px;border-radius:var(--r-md);"></div>
+        <div class="skeleton" style="height:132px;border-radius:var(--r-md);"></div>
+        <div class="skeleton" style="height:132px;border-radius:var(--r-md);"></div>
+        <div class="skeleton" style="height:132px;border-radius:var(--r-md);"></div>
+      </div><div class="skeleton" style="height:300px;border-radius:var(--r-md);"></div>`;
+      try {
+        if (tab === 'overview') await renderOverview();
+        else if (tab === 'products') await renderProducts();
+        else if (tab === 'categories') await renderCategories();
+        else if (tab === 'orders') await renderOrders();
+        else if (tab === 'inventory') await renderInventory();
+        else if (tab === 'payments') await renderPayments();
+        else if (tab === 'sales') await renderSalesReport(false);
+        else if (tab === 'lowstock') await renderLowStock();
+        else if (tab === 'logs') await renderLogs();
+        initIcons();
+      } catch (err) {
+        content.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+        initIcons();
+      }
+    }
+
+    // ================= 1. DASHBOARD OVERVIEW =================
+    async function renderOverview() {
+      const [dash, sales, allOrders] = await Promise.all([
+        API.get('/admin/dashboard'),
+        API.get('/admin/reports/sales'),
+        API.get('/admin/orders'),
+      ]);
+      const s = dash.stats;
+      const prodSales = sales.product_sales || [];
+      const ordersArr = allOrders.orders || [];
+
+      const statusCounts = { Pending: 0, Processing: 0, Shipped: 0, Delivered: 0, Cancelled: 0 };
+      ordersArr.forEach((o) => { if (statusCounts[o.status] !== undefined) statusCounts[o.status]++; });
+
+      content.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h1 style="font-size:28px;font-weight:800;">Dashboard Overview</h1>
+            <p style="color:var(--ink-muted);margin:4px 0 0;">Live analytics powered by PostgreSQL views &amp; materialized views.</p>
+          </div>
+          <div style="display:flex;gap:10px;">
+            <button class="btn btn-secondary btn-sm" onclick="document.querySelector('[data-tab=sales]').click()"><i data-lucide="bar-chart-3" class="icon-sm"></i>Sales Report</button>
+            <button class="btn btn-primary btn-sm" onclick="document.querySelector('[data-tab=products]').click()"><i data-lucide="plus" class="icon-sm"></i>Manage Products</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-hero animate-in">
+            <div class="kpi-top"><span class="kpi-label">Net Revenue</span><div class="kpi-icon-glass"><i data-lucide="trending-up"></i></div></div>
+            <div class="kpi-value">${formatPKR(s.total_revenue)}</div>
+            <div class="kpi-sub"><i data-lucide="check-circle-2" class="icon-sm"></i>Excl. cancelled orders</div>
+          </div>
+
+          <div class="kpi-card animate-in delay-1">
+            <div class="kpi-accent-bar" style="background:var(--purple);"></div>
+            <div class="kpi-top"><span class="kpi-label">Total Orders</span><div class="icon-box ib-purple" style="width:38px;height:38px;"><i data-lucide="shopping-bag" class="icon-sm"></i></div></div>
+            <div class="kpi-value">${s.total_orders}</div>
+            <div class="kpi-sub" style="color:var(--orange-deep);font-weight:600;"><i data-lucide="clock" class="icon-sm"></i>${s.pending_orders} pending review</div>
+          </div>
+
+          <div class="kpi-card animate-in delay-2">
+            <div class="kpi-accent-bar" style="background:var(--emerald);"></div>
+            <div class="kpi-top"><span class="kpi-label">Active Products</span><div class="icon-box ib-emerald" style="width:38px;height:38px;"><i data-lucide="box" class="icon-sm"></i></div></div>
+            <div class="kpi-value">${s.active_products}</div>
+            <div class="kpi-sub" style="color:var(--teal);font-weight:600;"><i data-lucide="tags" class="icon-sm"></i>Across ${s.total_categories} categories</div>
+          </div>
+
+          <div class="kpi-card animate-in delay-3">
+            <div class="kpi-accent-bar" style="background:var(--orange);"></div>
+            <div class="kpi-top"><span class="kpi-label">Low Stock Alerts</span><div class="icon-box ib-orange" style="width:38px;height:38px;"><i data-lucide="alert-triangle" class="icon-sm"></i></div></div>
+            <div class="kpi-value" style="color:${s.low_stock_count > 0 ? 'var(--orange-deep)' : 'var(--emerald)'};">${s.low_stock_count}</div>
+            <div class="kpi-sub" style="color:var(--pink-deep);font-weight:600;"><i data-lucide="credit-card" class="icon-sm"></i>${s.pending_payments} pending payments</div>
+          </div>
+        </div>
+
+        <div class="dash-grid-2 animate-in">
+          <div class="card">
+            <div class="card-head">
+              <h3>Product Revenue Performance</h3>
+              <span class="badge badge-processing">Live mview</span>
+            </div>
+            <div class="chart-box"><canvas id="overview-rev-chart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Orders by Status</h3>
+              <span class="badge badge-neutral">${ordersArr.length} total</span>
+            </div>
+            <div class="chart-box"><canvas id="overview-status-chart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="dash-grid-2 animate-in">
+          <div class="card">
+            <div class="card-head">
+              <h3>Recent Orders</h3>
+              <button class="link-arrow" style="background:none;border:none;cursor:pointer;" onclick="document.querySelector('[data-tab=orders]').click()">View All <i data-lucide="arrow-right" class="icon-sm"></i></button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Order</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th><th>Payment</th></tr></thead>
+                <tbody>
+                  ${(dash.recent_orders || []).map((o) => `<tr>
+                    <td><strong style="color:var(--blue);">#${o.order_id}</strong></td>
+                    <td><strong>${escapeHtml(o.full_name)}</strong></td>
+                    <td>${formatDate(o.order_date)}</td>
+                    <td class="tabular"><strong>${formatPKR(o.order_total)}</strong></td>
+                    <td>${statusBadge(o.status)}</td>
+                    <td>${statusBadge(o.payment_status || 'Pending')}</td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Low Stock Watchlist</h3>
+              <button class="link-arrow" style="background:none;border:none;cursor:pointer;" onclick="document.querySelector('[data-tab=inventory]').click()">Restock <i data-lucide="arrow-right" class="icon-sm"></i></button>
+            </div>
+            ${(dash.low_stock || []).length
+              ? dash.low_stock.map((p) => {
+                  const pct = Math.min(100, Math.round((p.quantity_available / Math.max(1, p.reorder_level)) * 100));
+                  return `<div class="low-stock-item">
+                    <div>
+                      <strong style="color:var(--navy);">${escapeHtml(p.product_name)}</strong>
+                      <div style="font-size:12px;color:var(--ink-muted);">SKU: ${escapeHtml(p.sku)} &bull; Reorder at ${p.reorder_level}</div>
+                      <div class="stock-meter"><div class="stock-meter-fill" style="width:${pct}%;"></div></div>
+                    </div>
+                    <div style="text-align:right;">
+                      <strong style="font-size:18px;color:var(--orange-deep);">${p.quantity_available}</strong>
+                      <div style="font-size:11px;color:var(--ink-muted);">left</div>
+                    </div>
+                  </div>`;
+                }).join('')
+              : `<div class="empty-state"><div class="empty-icon" style="background:var(--status-success-bg);color:var(--emerald);"><i data-lucide="check-circle-2"></i></div><p>All inventory levels look healthy!</p></div>`}
+          </div>
+        </div>
+      `;
+
+      // Render Chart.js visualizations
+      if (window.Chart && prodSales.length) {
+        activeCharts.push(new Chart(document.getElementById('overview-rev-chart'), {
+          type: 'bar',
+          data: {
+            labels: prodSales.map((p) => p.product_name),
+            datasets: [{
+              label: 'Revenue (PKR)',
+              data: prodSales.map((p) => Number(p.total_revenue)),
+              backgroundColor: prodSales.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]),
+              borderRadius: 8,
+              borderSkipped: false,
+            }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#E2E8F0' }, ticks: { color: '#475569' } },
+              x: { grid: { display: false }, ticks: { color: '#334155', font: { weight: 600 } } },
+            },
+          },
+        }));
+      }
+
+      if (window.Chart) {
+        activeCharts.push(new Chart(document.getElementById('overview-status-chart'), {
+          type: 'doughnut',
+          data: {
+            labels: Object.keys(statusCounts),
+            datasets: [{
+              data: Object.values(statusCounts),
+              backgroundColor: ['#F97316', '#2563EB', '#7C3AED', '#10B981', '#DC2626'],
+              borderWidth: 3,
+              borderColor: '#FFFFFF',
+              hoverOffset: 8,
+            }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '64%',
+            plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 14, color: '#334155', font: { weight: 600 } } } },
+          },
+        }));
+      }
+    }
+
+    // ================= 2. PRODUCTS CRUD =================
+    async function renderProducts() {
+      const [prodRes, catRes] = await Promise.all([API.get('/admin/products'), API.get('/admin/categories')]);
+      cachedProducts = prodRes.products || [];
+      cachedCategories = catRes.categories || [];
+      content.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
+          <div><h1 style="font-size:28px;font-weight:800;">Product Management</h1><p style="color:var(--ink-muted);margin:4px 0 0;">Create, edit, or safely deactivate catalog products.</p></div>
+          <button class="btn btn-primary" onclick="openProductForm()"><i data-lucide="plus" class="icon-sm"></i>Add Product</button>
+        </div>
+        <div class="card table-wrap animate-in">
+          <table>
+            <thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>
+              ${cachedProducts.map((p) => `<tr>
+                <td style="display:flex;align-items:center;gap:12px;">
+                  <img src="${escapeHtml(productImageSrc(p.image_url))}" style="width:42px;height:42px;border-radius:8px;object-fit:cover;border:1px solid var(--border);" />
+                  <strong>${escapeHtml(p.product_name)}</strong>
+                </td>
+                <td><span class="badge badge-neutral">${escapeHtml(p.sku)}</span></td>
+                <td>${escapeHtml(p.category_name)}</td>
+                <td class="tabular"><strong>${formatPKR(p.price)}</strong></td>
+                <td><strong>${p.quantity_available}</strong></td>
+                <td>${p.is_active ? statusBadge('Active') : statusBadge('Inactive')}</td>
+                <td style="white-space:nowrap;">
+                  <button class="btn btn-secondary btn-sm" onclick="openProductForm(${p.product_id})"><i data-lucide="pencil" class="icon-sm"></i>Edit</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteProduct(${p.product_id})"><i data-lucide="trash-2" class="icon-sm"></i></button>
+                </td>
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function openProductForm(id = null) {
+      const p = id ? cachedProducts.find((x) => x.product_id === id) : null;
+      openAdminModal(p ? `Edit Product #${p.product_id}` : 'Add New Product', `
+        <form id="prod-form">
+          <div class="form-row">
+            <div class="form-group"><label>Product Name *</label><input id="pf-name" class="form-control" required value="${escapeHtml(p?.product_name || '')}" /></div>
+            <div class="form-group"><label>SKU *</label><input id="pf-sku" class="form-control" required value="${escapeHtml(p?.sku || '')}" placeholder="ELEC004" /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Category *</label><select id="pf-cat" class="form-control" required>
+              ${cachedCategories.map((c) => `<option value="${c.category_id}" ${p && p.category_id === c.category_id ? 'selected' : ''}>${escapeHtml(c.category_name)}</option>`).join('')}
+            </select></div>
+            <div class="form-group"><label>Price (PKR) *</label><input id="pf-price" type="number" step="0.01" min="1" class="form-control" required value="${p ? p.price : ''}" /></div>
+          </div>
+          ${!p ? `<div class="form-row">
+            <div class="form-group"><label>Initial Stock *</label><input id="pf-stock" type="number" min="0" class="form-control" required value="10" /></div>
+            <div class="form-group"><label>Reorder Level</label><input id="pf-reorder" type="number" min="0" class="form-control" value="5" /></div>
+          </div>` : ''}
+          <div class="form-group"><label>Image URL</label><input id="pf-img" class="form-control" value="${escapeHtml(p?.image_url || '')}" placeholder="/assets/images/..." /></div>
+          <div class="form-group"><label>Description</label><textarea id="pf-desc" class="form-control">${escapeHtml(p?.description || '')}</textarea></div>
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:18px;font-size:13.5px;font-weight:500;">
+            <input type="checkbox" id="pf-active" style="accent-color:var(--blue);" ${!p || p.is_active ? 'checked' : ''} /> Product is active (visible in store)
+          </label>
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" class="btn btn-secondary" onclick="closeAdminModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">${p ? 'Save Changes' : 'Create Product'}</button>
+          </div>
+        </form>`);
+      document.getElementById('prod-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+          product_name: document.getElementById('pf-name').value.trim(),
+          sku: document.getElementById('pf-sku').value.trim(),
+          category_id: Number(document.getElementById('pf-cat').value),
+          price: Number(document.getElementById('pf-price').value),
+          image_url: document.getElementById('pf-img').value.trim(),
+          description: document.getElementById('pf-desc').value.trim(),
+          is_active: document.getElementById('pf-active').checked,
+        };
+        if (!p) {
+          payload.quantity_available = Number(document.getElementById('pf-stock').value);
+          payload.reorder_level = Number(document.getElementById('pf-reorder').value);
+        }
+        try {
+          if (p) await API.put(`/admin/products/${p.product_id}`, payload);
+          else await API.post('/admin/products', payload);
+          closeAdminModal();
+          showToast(p ? 'Product updated' : 'Product created', 'success');
+          await syncAlertsBadge();
+          renderProducts().then(initIcons);
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+    }
+
+    async function deleteProduct(id) {
+      if (!confirm('Products linked to past orders will be safely deactivated instead of deleted. Continue?')) return;
+      try {
+        const res = await API.del(`/admin/products/${id}`);
+        showToast(res.message, 'success');
+        await syncAlertsBadge();
+        renderProducts().then(initIcons);
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // ================= 3. CATEGORIES CRUD =================
+    async function renderCategories() {
+      const res = await API.get('/admin/categories');
+      cachedCategories = res.categories || [];
+      content.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+          <div><h1 style="font-size:28px;font-weight:800;">Category Management</h1><p style="color:var(--ink-muted);margin:4px 0 0;">Organize storefront departments.</p></div>
+          <button class="btn btn-primary" onclick="openCategoryForm()"><i data-lucide="plus" class="icon-sm"></i>Add Category</button>
+        </div>
+        <div class="card table-wrap animate-in">
+          <table><thead><tr><th>ID</th><th>Category</th><th>Description</th><th>Products</th><th>Actions</th></tr></thead><tbody>
+            ${cachedCategories.map((c) => `<tr>
+              <td>#${c.category_id}</td>
+              <td><strong>${escapeHtml(c.category_name)}</strong></td>
+              <td>${escapeHtml(c.description || '—')}</td>
+              <td><span class="badge badge-processing">${c.product_count} items</span></td>
+              <td>
+                <button class="btn btn-secondary btn-sm" onclick="openCategoryForm(${c.category_id})"><i data-lucide="pencil" class="icon-sm"></i>Edit</button>
+                <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.category_id})"><i data-lucide="trash-2" class="icon-sm"></i></button>
+              </td>
+            </tr>`).join('')}
+          </tbody></table>
+        </div>`;
+    }
+
+    function openCategoryForm(id = null) {
+      const c = id ? cachedCategories.find((x) => x.category_id === id) : null;
+      openAdminModal(c ? 'Edit Category' : 'Add Category', `
+        <form id="cat-form">
+          <div class="form-group"><label>Category Name *</label><input id="cf-name" class="form-control" required value="${escapeHtml(c?.category_name || '')}" /></div>
+          <div class="form-group"><label>Description</label><textarea id="cf-desc" class="form-control">${escapeHtml(c?.description || '')}</textarea></div>
+          <div style="display:flex;justify-content:flex-end;gap:10px;">
+            <button type="button" class="btn btn-secondary" onclick="closeAdminModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Category</button>
+          </div>
+        </form>`);
+      document.getElementById('cat-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = { category_name: document.getElementById('cf-name').value.trim(), description: document.getElementById('cf-desc').value.trim() };
+        try {
+          if (c) await API.put(`/admin/categories/${c.category_id}`, payload);
+          else await API.post('/admin/categories', payload);
+          closeAdminModal();
+          showToast('Category saved', 'success');
+          renderCategories().then(initIcons);
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+    }
+
+    async function deleteCategory(id) {
+      if (!confirm('Delete this category? (Must contain 0 products)')) return;
+      try { await API.del(`/admin/categories/${id}`); showToast('Category deleted', 'success'); renderCategories().then(initIcons); }
+      catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // ================= 4. ORDERS =================
+    async function renderOrders(statusFilter = '') {
+      const res = await API.get(`/admin/orders${statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : ''}`);
+      const orders = res.orders || [];
+      content.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:10px;">
+          <div><h1 style="font-size:28px;font-weight:800;">Order Management</h1><p style="color:var(--ink-muted);margin:4px 0 0;">Status changes run <code>procedure_update_order_status</code> and refresh sales views.</p></div>
+          <select id="ord-filter" class="form-control" style="width:auto;font-weight:600;">
+            <option value="">All Statuses</option>
+            ${['Pending','Processing','Shipped','Delivered','Cancelled'].map((st) => `<option value="${st}" ${statusFilter === st ? 'selected' : ''}>${st}</option>`).join('')}
+          </select>
+        </div>
+        <div class="card table-wrap animate-in">
+          <table><thead><tr><th>Order</th><th>Customer</th><th>City</th><th>Total</th><th>Payment</th><th>Status</th><th>Update</th></tr></thead><tbody>
+            ${orders.map((o) => `<tr>
+              <td><strong style="color:var(--blue);">#${o.order_id}</strong><div style="font-size:11.5px;color:var(--ink-muted);">${formatDate(o.order_date)}</div></td>
+              <td><strong>${escapeHtml(o.full_name)}</strong></td>
+              <td>${escapeHtml(o.delivery_city || '—')}</td>
+              <td class="tabular"><strong>${formatPKR(o.order_total)}</strong></td>
+              <td>${statusBadge(o.payment_status || 'Pending')}<div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${escapeHtml(o.payment_method || '')}</div></td>
+              <td>${statusBadge(o.status)}</td>
+              <td><select class="form-control" style="width:auto;padding:6px 8px;font-size:12.5px;" onchange="updateOrderStatus(${o.order_id}, this.value)">
+                ${['Pending','Processing','Shipped','Delivered','Cancelled'].map((st) => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select></td>
+            </tr>`).join('')}
+          </tbody></table>
+        </div>`;
+      document.getElementById('ord-filter').addEventListener('change', (e) => renderOrders(e.target.value));
+    }
+
+    async function updateOrderStatus(orderId, status) {
+      try {
+        await API.put(`/admin/orders/${orderId}/status`, { status });
+        showToast(`Order #${orderId} updated to ${status}`, 'success');
+        renderOrders(document.getElementById('ord-filter')?.value || '');
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // ================= 5. INVENTORY =================
+    async function renderInventory() {
+      const res = await API.get('/admin/inventory');
+      const rows = res.inventory || [];
+      content.innerHTML = `
+        <div style="margin-bottom:20px;">
+          <h1 style="font-size:28px;font-weight:800;">Inventory Management</h1>
+          <p style="color:var(--ink-muted);margin:4px 0 0;">Updates stock atomically via <code>procedure_update_inventory</code> (prevents negative values).</p>
+        </div>
+        <div class="card table-wrap animate-in">
+          <table><thead><tr><th>Product</th><th>SKU</th><th>Available</th><th>Reorder Level</th><th>Status</th><th>Action</th></tr></thead><tbody>
+            ${rows.map((r) => `<tr>
+              <td><strong>${escapeHtml(r.product_name)}</strong></td>
+              <td><span class="badge badge-neutral">${escapeHtml(r.sku)}</span></td>
+              <td><input type="number" min="0" id="inv-qty-${r.product_id}" value="${r.quantity_available}" class="form-control" style="width:92px;padding:6px 9px;" /></td>
+              <td><input type="number" min="0" id="inv-reo-${r.product_id}" value="${r.reorder_level}" class="form-control" style="width:82px;padding:6px 9px;" /></td>
+              <td>${statusBadge(r.stock_status)}</td>
+              <td><button class="btn btn-primary btn-sm" onclick="saveInventory(${r.product_id})"><i data-lucide="save" class="icon-sm"></i>Update</button></td>
+            </tr>`).join('')}
+          </tbody></table>
+        </div>`;
+    }
+
+    async function saveInventory(productId) {
+      try {
+        await API.put(`/admin/inventory/${productId}`, {
+          quantity_available: Number(document.getElementById(`inv-qty-${productId}`).value),
+          reorder_level: Number(document.getElementById(`inv-reo-${productId}`).value),
+        });
+        showToast('Inventory updated', 'success');
+        await syncAlertsBadge();
+        renderInventory().then(initIcons);
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // ================= 6. PAYMENTS =================
+    async function renderPayments() {
+      const res = await API.get('/admin/payments');
+      const rows = res.payments || [];
+      content.innerHTML = `
+        <div style="margin-bottom:20px;">
+          <h1 style="font-size:28px;font-weight:800;">Payment Management</h1>
+          <p style="color:var(--ink-muted);margin:4px 0 0;">Status changes run <code>procedure_update_payment_status</code> and log to <code>activity_logs</code>.</p>
+        </div>
+        <div class="card table-wrap animate-in">
+          <table><thead><tr><th>Payment</th><th>Order</th><th>Customer</th><th>Amount</th><th>Method</th><th>Status</th><th>Update</th></tr></thead><tbody>
+            ${rows.map((p) => `<tr>
+              <td>#${p.payment_id}</td>
+              <td><strong style="color:var(--blue);">#${p.order_id}</strong> (${escapeHtml(p.order_status)})</td>
+              <td><strong>${escapeHtml(p.full_name)}</strong></td>
+              <td class="tabular"><strong>${formatPKR(p.payment_amount)}</strong></td>
+              <td>${escapeHtml(p.payment_method)}</td>
+              <td>${statusBadge(p.payment_status)}</td>
+              <td><select class="form-control" style="width:auto;padding:6px 8px;font-size:12.5px;" onchange="updatePaymentStatus(${p.payment_id}, this.value)">
+                ${['Pending','Successful','Failed'].map((st) => `<option value="${st}" ${p.payment_status === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select></td>
+            </tr>`).join('')}
+          </tbody></table>
+        </div>`;
+    }
+
+    async function updatePaymentStatus(paymentId, status) {
+      try {
+        await API.put(`/admin/payments/${paymentId}/status`, { payment_status: status });
+        showToast(`Payment #${paymentId} updated to ${status}`, 'success');
+        renderPayments();
+      } catch (err) { showToast(err.message, 'error'); }
+    }
+
+    // ================= 7. SALES REPORTS (DEALDECK SHOWCASE) =================
+    async function renderSalesReport(refresh = false) {
+      const data = await API.get(`/admin/reports/sales${refresh ? '?refresh=true' : ''}`);
+      const monthly = data.monthly_sales || [];
+      const products = data.product_sales || [];
+      const customers = data.customer_order_counts || [];
+
+      const totalGross = monthly.reduce((s, m) => s + Number(m.total_sales || 0), 0);
+      const totalDeliv = monthly.reduce((s, m) => s + Number(m.total_delivery_charges || 0), 0);
+      const totalDisc = monthly.reduce((s, m) => s + Number(m.total_discounts || 0), 0);
+      const totalNet = monthly.reduce((s, m) => s + Number(m.net_sales || 0), 0);
+
+      // Group revenue by category from live product_sales
+      const catMap = {};
+      products.forEach((p) => {
+        catMap[p.category_name] = (catMap[p.category_name] || 0) + Number(p.total_revenue || 0);
+      });
+
+      content.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h1 style="font-size:28px;font-weight:800;">Sales Reports &amp; Analytics</h1>
+            <p style="color:var(--ink-muted);margin:4px 0 0;">Live metrics from <code>mview_monthly_sales_report</code> &amp; <code>mview_product_sales_report</code>.</p>
+          </div>
+          <button class="btn btn-primary" onclick="renderSalesReport(true).then(initIcons)"><i data-lucide="refresh-cw" class="icon-sm"></i>Refresh Materialized Views</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-hero animate-in">
+            <div class="kpi-top"><span class="kpi-label">Net Sales</span><div class="kpi-icon-glass"><i data-lucide="dollar-sign"></i></div></div>
+            <div class="kpi-value">${formatPKR(totalNet)}</div>
+            <div class="kpi-sub">After delivery &amp; discounts</div>
+          </div>
+          <div class="kpi-card kpi-hero-purple animate-in delay-1">
+            <div class="kpi-top"><span class="kpi-label">Product Sales</span><div class="kpi-icon-glass"><i data-lucide="shopping-bag"></i></div></div>
+            <div class="kpi-value">${formatPKR(totalGross)}</div>
+            <div class="kpi-sub">Non-cancelled order items</div>
+          </div>
+          <div class="kpi-card kpi-hero-emerald animate-in delay-2">
+            <div class="kpi-top"><span class="kpi-label">Delivery Charges</span><div class="kpi-icon-glass"><i data-lucide="truck"></i></div></div>
+            <div class="kpi-value">${formatPKR(totalDeliv)}</div>
+            <div class="kpi-sub">Summed once per order</div>
+          </div>
+          <div class="kpi-card kpi-hero-orange animate-in delay-3">
+            <div class="kpi-top"><span class="kpi-label">Discounts Given</span><div class="kpi-icon-glass"><i data-lucide="percent"></i></div></div>
+            <div class="kpi-value">${formatPKR(totalDisc)}</div>
+            <div class="kpi-sub">Summed once per order</div>
+          </div>
+        </div>
+
+        <div class="dash-grid-2 animate-in">
+          <div class="card">
+            <div class="card-head"><h3>Revenue by Product</h3><span class="badge badge-processing">${products.length} products sold</span></div>
+            <div class="chart-box"><canvas id="sales-prod-chart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Revenue Share by Category</h3><span class="badge badge-shipped">Live breakdown</span></div>
+            <div class="chart-box"><canvas id="sales-cat-chart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="dash-grid-equal animate-in">
+          <div class="card">
+            <div class="card-head"><h3>Customer Order Volume</h3></div>
+            <div class="chart-box" style="height:240px;"><canvas id="sales-cust-chart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Monthly Sales Summary</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Month</th><th>Orders</th><th>Sales</th><th>Delivery</th><th>Discount</th><th>Net</th></tr></thead>
+                <tbody>
+                  ${monthly.map((m) => `<tr>
+                    <td><strong>${formatDate(m.sales_month)}</strong></td>
+                    <td>${m.total_orders}</td>
+                    <td class="tabular">${formatPKR(m.total_sales)}</td>
+                    <td class="tabular">${formatPKR(m.total_delivery_charges)}</td>
+                    <td class="tabular">${formatPKR(m.total_discounts)}</td>
+                    <td class="tabular"><strong style="color:var(--blue);">${formatPKR(m.net_sales)}</strong></td>
+                  </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+
+      if (window.Chart && products.length) {
+        activeCharts.push(new Chart(document.getElementById('sales-prod-chart'), {
+          type: 'bar',
+          data: {
+            labels: products.map((p) => p.product_name),
+            datasets: [
+              {
+                label: 'Revenue (PKR)',
+                data: products.map((p) => Number(p.total_revenue)),
+                backgroundColor: products.map((_, i) => CHART_COLORS[i % CHART_COLORS.length]),
+                borderRadius: 8,
+              },
+            ],
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, grid: { color: '#E2E8F0' } },
+              x: { grid: { display: false }, ticks: { color: '#334155', font: { weight: 600 } } },
+            },
+          },
+        }));
+
+        activeCharts.push(new Chart(document.getElementById('sales-cat-chart'), {
+          type: 'doughnut',
+          data: {
+            labels: Object.keys(catMap),
+            datasets: [{
+              data: Object.values(catMap),
+              backgroundColor: ['#2563EB', '#EC4899', '#0D9488', '#F97316', '#7C3AED'],
+              borderWidth: 3, borderColor: '#FFFFFF', hoverOffset: 8,
+            }],
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false, cutout: '60%',
+            plugins: { legend: { position: 'bottom', labels: { usePointStyle: true, padding: 14, font: { weight: 600 } } } },
+          },
+        }));
+      }
+
+      if (window.Chart && customers.length) {
+        activeCharts.push(new Chart(document.getElementById('sales-cust-chart'), {
+          type: 'bar',
+          data: {
+            labels: customers.map((c) => c.full_name),
+            datasets: [{
+              label: 'Total Orders',
+              data: customers.map((c) => Number(c.total_orders)),
+              backgroundColor: '#7C3AED',
+              borderRadius: 6,
+            }],
+          },
+          options: {
+            indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } }, y: { grid: { display: false } } },
+          },
+        }));
+      }
+    }
+
+    // ================= 8. LOW STOCK REPORTS =================
+    async function renderLowStock() {
+      const res = await API.get('/admin/reports/low-stock');
+      const rows = res.products || [];
+      content.innerHTML = `
+        <div style="margin-bottom:20px;">
+          <h1 style="font-size:28px;font-weight:800;">Low Stock Reports</h1>
+          <p style="color:var(--ink-muted);margin:4px 0 0;">Live output from <code>view_low_stock_products</code>.</p>
+        </div>
+        <div class="card table-wrap animate-in">
+          ${rows.length
+            ? `<table><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th>Price</th><th>Available</th><th>Reorder</th><th>Status</th></tr></thead><tbody>
+                ${rows.map((r) => `<tr>
+                  <td><strong>${escapeHtml(r.product_name)}</strong></td>
+                  <td><span class="badge badge-neutral">${escapeHtml(r.sku)}</span></td>
+                  <td>${escapeHtml(r.category_name)}</td>
+                  <td class="tabular">${formatPKR(r.price)}</td>
+                  <td><strong style="color:var(--orange-deep);">${r.quantity_available}</strong></td>
+                  <td>${r.reorder_level}</td>
+                  <td>${statusBadge(r.stock_status)}</td>
+                </tr>`).join('')}
+              </tbody></table>`
+            : `<div class="empty-state"><div class="empty-icon" style="background:var(--status-success-bg);color:var(--emerald);"><i data-lucide="check-circle-2"></i></div><h3>All products well stocked</h3></div>`}
+        </div>`;
+    }
+
+    // ================= 9. ACTIVITY LOGS =================
+    async function renderLogs() {
+      const res = await API.get('/admin/activity-logs');
+      const logs = res.logs || [];
+      content.innerHTML = `
+        <div style="margin-bottom:20px;">
+          <h1 style="font-size:28px;font-weight:800;">System Activity Logs</h1>
+          <p style="color:var(--ink-muted);margin:4px 0 0;">Audit trail recorded in <code>activity_logs</code>.</p>
+        </div>
+        <div class="card table-wrap animate-in">
+          ${logs.length
+            ? `<table><thead><tr><th>ID</th><th>Action</th><th>User</th><th>Description</th><th>Time</th></tr></thead><tbody>
+                ${logs.map((l) => `<tr>
+                  <td>#${l.log_id}</td>
+                  <td><span class="badge badge-processing">${escapeHtml(l.action_type)}</span></td>
+                  <td><strong>${escapeHtml(l.full_name || 'System')}</strong></td>
+                  <td>${escapeHtml(l.description)}</td>
+                  <td>${formatDateTime(l.created_at)}</td>
+                </tr>`).join('')}
+              </tbody></table>`
+            : `<div class="empty-state"><p>No activity logs recorded yet.</p></div>`}
+        </div>`;
+    }
+
+    if (guardAdmin()) {
+      initIcons();
+      syncAlertsBadge();
+      loadTab('overview');
+    }
+  </script>
+</body>
+</html>

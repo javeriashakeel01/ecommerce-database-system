@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shop Products — CartCraft</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <div id="site-header-slot"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Shop All Products</h1>
+        <p>Search by product name, SKU, or category — powered live by PostgreSQL.</p>
+      </div>
+      <span id="results-count" class="badge badge-processing" style="font-size: 12.5px; padding: 6px 12px;">Loading...</span>
+    </div>
+
+    <div class="toolbar">
+      <div class="search-wrap">
+        <span class="s-icon"><i data-lucide="search" class="icon-sm"></i></span>
+        <input type="search" id="search-input" placeholder="Search wireless mouse, kettle, SKU..." />
+      </div>
+      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <label style="display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--ink-secondary); cursor: pointer;">
+          <input type="checkbox" id="in-stock-check" style="accent-color: var(--blue); width: 16px; height: 16px;" /> In stock only
+        </label>
+        <select id="sort-select" class="form-control" style="width: auto; padding: 8px 12px; font-weight: 600;">
+          <option value="featured">Sort: Featured</option>
+          <option value="bestselling">Sort: Best Selling</option>
+          <option value="price_asc">Price: Low to High</option>
+          <option value="price_desc">Price: High to Low</option>
+          <option value="name_asc">Name: A to Z</option>
+          <option value="newest">Newest First</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="category-chips" class="filter-chips"></div>
+
+    <div id="products-grid" class="product-grid" style="margin-bottom: 48px;"></div>
+  </main>
+
+  <div id="site-footer-slot"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script>
+    renderLayout('products');
+
+    const params = new URLSearchParams(window.location.search);
+    let selectedCategory = params.get('category') || '';
+    const searchInput = document.getElementById('search-input');
+    const sortSelect = document.getElementById('sort-select');
+    const inStockCheck = document.getElementById('in-stock-check');
+    const grid = document.getElementById('products-grid');
+
+    if (params.get('search')) searchInput.value = params.get('search');
+    if (params.get('sort')) sortSelect.value = params.get('sort');
+    if (params.get('in_stock') === 'true') inStockCheck.checked = true;
+
+    async function loadCategories() {
+      const chips = document.getElementById('category-chips');
+      try {
+        const data = await API.get('/categories');
+        const allChip = `<button class="chip ${selectedCategory === '' ? 'active' : ''}" data-cat="">All Departments</button>`;
+        const catChips = (data.categories || []).map(
+          (c) => `<button class="chip ${String(c.category_id) === String(selectedCategory) ? 'active' : ''}" data-cat="${c.category_id}">${escapeHtml(c.category_name)} (${c.product_count})</button>`
+        ).join('');
+        chips.innerHTML = allChip + catChips;
+        chips.querySelectorAll('.chip').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedCategory = btn.dataset.cat;
+            chips.querySelectorAll('.chip').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            loadProducts();
+          });
+        });
+      } catch {
+        chips.innerHTML = '';
+      }
+    }
+
+    async function loadProducts() {
+      const q = new URLSearchParams();
+      if (searchInput.value.trim()) q.set('search', searchInput.value.trim());
+      if (selectedCategory) q.set('category', selectedCategory);
+      if (sortSelect.value) q.set('sort', sortSelect.value);
+      if (inStockCheck.checked) q.set('in_stock', 'true');
+
+      grid.innerHTML = renderSkeletonCards(8);
+      try {
+        const data = await API.get(`/products?${q.toString()}`);
+        const products = data.products || [];
+        document.getElementById('results-count').textContent = `${products.length} ${products.length === 1 ? 'product' : 'products'}`;
+        if (!products.length) {
+          grid.innerHTML = `
+            <div class="card empty-state" style="grid-column: 1 / -1;">
+              <div class="empty-icon"><i data-lucide="search-x" class="icon-lg"></i></div>
+              <h3>No matching products found</h3>
+              <p>Try clearing your search or choosing another department.</p>
+            </div>`;
+          initIcons();
+          return;
+        }
+        grid.innerHTML = products.map((p) => renderProductCard(p, { badge: p.total_sold >= 3 ? 'Popular' : '' })).join('');
+        initIcons();
+      } catch (err) {
+        grid.innerHTML = `<div class="alert alert-error" style="grid-column: 1 / -1;"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+        initIcons();
+      }
+    }
+
+    let timer;
+    searchInput.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(loadProducts, 250);
+    });
+    sortSelect.addEventListener('change', loadProducts);
+    inStockCheck.addEventListener('change', loadProducts);
+
+    loadCategories();
+    loadProducts();
+  </script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Product Details — CartCraft</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <div id="site-header-slot"></div>
+
+  <main class="container">
+    <div id="breadcrumb" class="breadcrumb">
+      <a href="/index.html">Home</a> <i data-lucide="chevron-right" class="icon-sm"></i> <a href="/products.html">Shop</a>
+    </div>
+
+    <div id="product-detail-container">
+      <div class="card loading-state"><div class="spinner"></div>Loading product details...</div>
+    </div>
+
+    <section class="section" id="related-section" style="display: none;">
+      <div class="section-head">
+        <div>
+          <h2>Related Products</h2>
+          <p>More picks from this department.</p>
+        </div>
+      </div>
+      <div id="related-grid" class="product-grid"></div>
+    </section>
+  </main>
+
+  <div id="site-footer-slot"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script>
+    renderLayout('products');
+    const productId = new URLSearchParams(window.location.search).get('id');
+    const container = document.getElementById('product-detail-container');
+    let currentProduct = null;
+    let selectedQty = 1;
+
+    async function loadProduct() {
+      if (!productId) {
+        container.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>Missing product ID. <a href="/products.html" style="text-decoration:underline;">Return to shop</a></div>`;
+        initIcons();
+        return;
+      }
+
+      try {
+        const data = await API.get(`/products/${productId}`);
+        currentProduct = data.product;
+        const qtyAvail = Number(currentProduct.quantity_available || 0);
+        document.title = `${currentProduct.product_name} — CartCraft`;
+
+        document.getElementById('breadcrumb').innerHTML = `
+          <a href="/index.html">Home</a> <i data-lucide="chevron-right" class="icon-sm"></i>
+          <a href="/products.html?category=${currentProduct.category_id}">${escapeHtml(currentProduct.category_name)}</a> <i data-lucide="chevron-right" class="icon-sm"></i>
+          <span>${escapeHtml(currentProduct.product_name)}</span>
+        `;
+
+        container.innerHTML = `
+          <div class="detail-card animate-in">
+            <div class="product-detail-grid">
+              <div class="detail-image-box">
+                <img src="${escapeHtml(productImageSrc(currentProduct.image_url))}" alt="${escapeHtml(currentProduct.product_name)}" />
+              </div>
+              <div class="detail-info">
+                <span class="product-cat-pill">${escapeHtml(currentProduct.category_name)}</span>
+                <h1>${escapeHtml(currentProduct.product_name)}</h1>
+                <div class="detail-price">${formatPKR(currentProduct.price)}</div>
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 16px;">
+                  ${statusBadge(currentProduct.stock_status)}
+                  <span style="font-size: 13.5px; font-weight: 600; color: var(--ink-secondary);">
+                    ${qtyAvail > 0 ? `${qtyAvail} units in stock` : 'Out of stock'}
+                  </span>
+                </div>
+                <p class="detail-desc">${escapeHtml(currentProduct.description || 'Quality product ready for Cash on Delivery.')}</p>
+
+                <div class="detail-meta-grid">
+                  <div class="meta-tile"><span>SKU</span><strong>${escapeHtml(currentProduct.sku)}</strong></div>
+                  <div class="meta-tile"><span>Department</span><strong>${escapeHtml(currentProduct.category_name)}</strong></div>
+                  <div class="meta-tile"><span>Delivery</span><strong>Free Rs. 5,000+ (else Rs. 200)</strong></div>
+                  <div class="meta-tile"><span>Payments</span><strong>COD, Card, Bank Transfer</strong></div>
+                </div>
+
+                <div id="detail-feedback"></div>
+
+                <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                  <div class="qty-stepper">
+                    <button type="button" id="qty-minus" aria-label="Decrease"><i data-lucide="minus" class="icon-sm"></i></button>
+                    <input type="text" id="qty-value" value="1" readonly />
+                    <button type="button" id="qty-plus" aria-label="Increase"><i data-lucide="plus" class="icon-sm"></i></button>
+                  </div>
+                  <button class="btn btn-primary btn-lg" id="add-to-cart-btn" style="flex: 1; min-width: 210px;" ${qtyAvail === 0 || !currentProduct.is_active ? 'disabled' : ''}>
+                    <i data-lucide="shopping-cart"></i>
+                    <span>${!currentProduct.is_active ? 'Product Unavailable' : qtyAvail === 0 ? 'Out of Stock' : 'Add to Cart'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        initIcons();
+
+        const qtyVal = document.getElementById('qty-value');
+        document.getElementById('qty-minus').addEventListener('click', () => {
+          if (selectedQty > 1) qtyVal.value = --selectedQty;
+        });
+        document.getElementById('qty-plus').addEventListener('click', () => {
+          if (selectedQty < qtyAvail) qtyVal.value = ++selectedQty;
+          else showToast(`Only ${qtyAvail} units available.`, 'error');
+        });
+
+        document.getElementById('add-to-cart-btn').addEventListener('click', async () => {
+          if (!API.isLoggedIn()) {
+            window.location.href = `/login.html?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+            return;
+          }
+          const btn = document.getElementById('add-to-cart-btn');
+          const fb = document.getElementById('detail-feedback');
+          btn.disabled = true;
+          fb.innerHTML = '';
+          try {
+            const cart = await API.post('/cart/items', { product_id: currentProduct.product_id, quantity: selectedQty });
+            document.getElementById('nav-cart-count').textContent = String(cart.summary.item_count);
+            fb.innerHTML = `<div class="alert alert-success"><i data-lucide="check-circle-2"></i><span>Added ${selectedQty} &times; ${escapeHtml(currentProduct.product_name)}. <a href="/cart.html" style="text-decoration:underline;font-weight:700;">View Cart</a></span></div>`;
+            initIcons();
+            showToast('Added to cart!', 'success');
+          } catch (err) {
+            fb.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+            initIcons();
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
+        const related = data.related || [];
+        if (related.length) {
+          document.getElementById('related-section').style.display = 'block';
+          document.getElementById('related-grid').innerHTML = related.map((p) => renderProductCard(p)).join('');
+          initIcons();
+        }
+      } catch (err) {
+        container.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+        initIcons();
+      }
+    }
+
+    loadProduct();
+  </script>
+</body>
+</html>

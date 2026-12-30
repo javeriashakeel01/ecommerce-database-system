@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shopping Cart — CartCraft</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <div id="site-header-slot"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Shopping Cart</h1>
+        <p>Live quantities validated against PostgreSQL inventory.</p>
+      </div>
+      <div class="steps-bar" style="margin: 0;">
+        <div class="step-item active"><span class="step-num">1</span><span>Cart</span></div>
+        <span class="step-sep"></span>
+        <div class="step-item"><span class="step-num">2</span><span>Checkout</span></div>
+        <span class="step-sep"></span>
+        <div class="step-item"><span class="step-num">3</span><span>Confirmed</span></div>
+      </div>
+    </div>
+
+    <div id="cart-alert"></div>
+    <div id="cart-content"><div class="card loading-state"><div class="spinner"></div>Loading your cart...</div></div>
+  </main>
+
+  <div id="site-footer-slot"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script>
+    renderLayout('');
+    const content = document.getElementById('cart-content');
+    const alertBox = document.getElementById('cart-alert');
+
+    function renderCart(data) {
+      const items = data.items || [];
+      const summary = data.summary || { item_count: 0, subtotal: 0, delivery_charge: 0, free_delivery_threshold: 5000, total: 0 };
+      const badge = document.getElementById('nav-cart-count');
+      if (badge) badge.textContent = String(summary.item_count);
+
+      if (!items.length) {
+        content.innerHTML = `
+          <div class="card empty-state animate-in" style="margin-bottom: 52px;">
+            <div class="empty-icon"><i data-lucide="shopping-cart" class="icon-lg"></i></div>
+            <h3>Your cart is empty</h3>
+            <p style="margin: 8px 0 20px;">Browse products and add items to place an order.</p>
+            <a href="/products.html" class="btn btn-primary"><i data-lucide="shopping-bag" class="icon-sm"></i><span>Start Shopping</span></a>
+          </div>`;
+        initIcons();
+        return;
+      }
+
+      const threshold = summary.free_delivery_threshold || 5000;
+      const remaining = Math.max(0, threshold - summary.subtotal);
+      const progress = Math.min(100, Math.round((summary.subtotal / threshold) * 100));
+
+      content.innerHTML = `
+        <div class="split-layout animate-in">
+          <div class="card">
+            <div class="card-head">
+              <h3>Cart Items (${summary.item_count})</h3>
+              <a href="/products.html" class="link-arrow"><i data-lucide="plus" class="icon-sm"></i> Add More</a>
+            </div>
+            ${items.map((item) => `
+              <div class="cart-item">
+                <a href="/product.html?id=${item.product_id}">
+                  <img src="${escapeHtml(productImageSrc(item.image_url))}" alt="${escapeHtml(item.product_name)}" class="cart-thumb" />
+                </a>
+                <div>
+                  <a href="/product.html?id=${item.product_id}" style="font-weight: 700; font-size: 15.5px; color: var(--navy);">${escapeHtml(item.product_name)}</a>
+                  <div style="font-size: 12.5px; color: var(--ink-muted); margin-top: 2px;">SKU: ${escapeHtml(item.sku)} &bull; ${item.available_stock} in stock</div>
+                  <div style="font-weight: 700; margin-top: 6px; color: var(--blue);">${formatPKR(item.unit_price)} each</div>
+                </div>
+                <div class="cart-item-actions" style="display: flex; flex-direction: column; align-items: flex-end; gap: 10px;">
+                  <div style="font-size: 17px; font-weight: 800; color: var(--navy);" class="tabular">${formatPKR(item.line_total)}</div>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <div class="qty-stepper">
+                      <button type="button" onclick="updateQty(${item.product_id}, ${item.quantity - 1})" ${item.quantity <= 1 ? 'disabled' : ''}><i data-lucide="minus" class="icon-sm"></i></button>
+                      <span>${item.quantity}</span>
+                      <button type="button" onclick="updateQty(${item.product_id}, ${item.quantity + 1})" ${item.quantity >= item.available_stock ? 'disabled' : ''}><i data-lucide="plus" class="icon-sm"></i></button>
+                    </div>
+                    <button type="button" class="btn btn-danger btn-sm" onclick="removeItem(${item.product_id})" title="Remove item"><i data-lucide="trash-2" class="icon-sm"></i></button>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="card summary-card">
+            <h3 style="margin-bottom: 14px;">Order Summary</h3>
+            <div class="delivery-bar">
+              <div style="display: flex; align-items: center; gap: 7px;">
+                <i data-lucide="truck" class="icon-sm"></i>
+                <span>${remaining > 0 ? `Add <strong>${formatPKR(remaining)}</strong> more for <strong>FREE delivery</strong>` : `You've unlocked <strong>FREE delivery!</strong>`}</span>
+              </div>
+              <div class="progress-track"><div class="progress-fill" style="width: ${progress}%;"></div></div>
+            </div>
+
+            <div class="summary-row"><span>Items (${summary.item_count})</span><span class="tabular">${formatPKR(summary.subtotal)}</span></div>
+            <div class="summary-row"><span>Delivery Charge</span><span class="tabular" style="color: ${summary.delivery_charge === 0 ? 'var(--emerald)' : 'inherit'}; font-weight: 600;">${summary.delivery_charge === 0 ? 'FREE' : formatPKR(summary.delivery_charge)}</span></div>
+            <div class="summary-row total"><span>Total</span><span class="tabular">${formatPKR(summary.total)}</span></div>
+
+            <a href="/checkout.html" class="btn btn-primary btn-block btn-lg" style="margin-top: 16px;">
+              <span>Proceed to Checkout</span><i data-lucide="arrow-right" class="icon-sm"></i>
+            </a>
+            <a href="/products.html" class="btn btn-secondary btn-block" style="margin-top: 10px;">Continue Shopping</a>
+          </div>
+        </div>
+      `;
+      initIcons();
+    }
+
+    async function loadCart() {
+      if (!API.isLoggedIn()) {
+        content.innerHTML = `
+          <div class="card empty-state" style="margin-bottom: 52px;">
+            <div class="empty-icon"><i data-lucide="lock" class="icon-lg"></i></div>
+            <h3>Sign in to view your cart</h3>
+            <p style="margin: 8px 0 20px;">Your cart is securely stored in PostgreSQL and linked to your account.</p>
+            <a href="/login.html?next=/cart.html" class="btn btn-primary">Sign In</a>
+          </div>`;
+        initIcons();
+        return;
+      }
+      try { renderCart(await API.get('/cart')); }
+      catch (err) { alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`; initIcons(); }
+    }
+
+    async function updateQty(productId, newQty) {
+      if (newQty < 1) return;
+      alertBox.innerHTML = '';
+      try { renderCart(await API.put(`/cart/items/${productId}`, { quantity: newQty })); showToast('Cart updated', 'success'); }
+      catch (err) { alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`; initIcons(); }
+    }
+
+    async function removeItem(productId) {
+      alertBox.innerHTML = '';
+      try { renderCart(await API.del(`/cart/items/${productId}`)); showToast('Item removed'); }
+      catch (err) { alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`; initIcons(); }
+    }
+
+    loadCart();
+  </script>
+</body>
+</html>
