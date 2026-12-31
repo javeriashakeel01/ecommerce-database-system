@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Checkout — CartCraft</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <div id="site-header-slot"></div>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1>Checkout</h1>
+        <p>Select your delivery address and payment method to place your order.</p>
+      </div>
+      <div class="steps-bar" style="margin: 0;">
+        <div class="step-item done"><span class="step-num"><i data-lucide="check" class="icon-sm"></i></span><span>Cart</span></div>
+        <span class="step-sep"></span>
+        <div class="step-item active"><span class="step-num">2</span><span>Checkout</span></div>
+        <span class="step-sep"></span>
+        <div class="step-item"><span class="step-num">3</span><span>Confirmed</span></div>
+      </div>
+    </div>
+
+    <div id="checkout-alert"></div>
+    <div id="checkout-content"><div class="card loading-state"><div class="spinner"></div>Preparing checkout...</div></div>
+  </main>
+
+  <div id="site-footer-slot"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script>
+    renderLayout('');
+    let addresses = [];
+    let cartData = null;
+    let selectedAddressId = null;
+    let selectedMethod = 'Cash on Delivery';
+
+    const content = document.getElementById('checkout-content');
+    const alertBox = document.getElementById('checkout-alert');
+
+    async function loadCheckout() {
+      if (!requireCustomerPage()) return;
+      try {
+        const [cart, addrRes] = await Promise.all([API.get('/cart'), API.get('/customer/addresses')]);
+        cartData = cart;
+        addresses = addrRes.addresses || [];
+
+        if (!cart.items || !cart.items.length) {
+          content.innerHTML = `<div class="card empty-state" style="margin-bottom: 52px;">
+            <div class="empty-icon"><i data-lucide="shopping-cart" class="icon-lg"></i></div>
+            <h3>Your cart is empty</h3><p style="margin: 8px 0 20px;">Add items before checking out.</p>
+            <a href="/products.html" class="btn btn-primary">Shop Products</a></div>`;
+          initIcons();
+          return;
+        }
+        const def = addresses.find((a) => a.is_default) || addresses[0];
+        selectedAddressId = def ? def.address_id : null;
+        renderCheckout();
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+        initIcons();
+      }
+    }
+
+    function renderCheckout() {
+      const items = cartData.items || [];
+      const summary = cartData.summary;
+
+      content.innerHTML = `
+        <div class="split-layout animate-in">
+          <div style="display: grid; gap: 20px;">
+            <div class="card">
+              <div class="card-head">
+                <h3 style="display:flex;align-items:center;gap:8px;"><i data-lucide="map-pin" style="color:var(--blue);"></i>1. Delivery Address</h3>
+                <button type="button" class="btn btn-secondary btn-sm" id="toggle-new-addr-btn"><i data-lucide="plus" class="icon-sm"></i> Add New</button>
+              </div>
+              ${addresses.length
+                ? `<div class="address-grid">
+                    ${addresses.map((a) => `
+                      <label class="address-option ${Number(selectedAddressId) === Number(a.address_id) ? 'selected' : ''}" onclick="selectAddress(${a.address_id})">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                          <strong>${escapeHtml(a.address_label || 'Address')}</strong>
+                          ${a.is_default ? '<span class="badge badge-active">Default</span>' : ''}
+                        </div>
+                        <div style="font-size:13.5px;font-weight:600;color:var(--navy);">${escapeHtml(a.recipient_name)}</div>
+                        <div style="font-size:12.5px;color:var(--ink-secondary);">${escapeHtml(a.address_line)}, ${escapeHtml(a.city)} ${a.postal_code ? escapeHtml(a.postal_code) : ''}</div>
+                        <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">${escapeHtml(a.phone)}</div>
+                      </label>
+                    `).join('')}
+                  </div>`
+                : `<div class="alert alert-info"><i data-lucide="info"></i>No saved address yet. Add one below.</div>`}
+
+              <form id="new-address-form" style="display:${addresses.length ? 'none' : 'block'}; margin-top:18px; padding-top:18px; border-top:1px solid var(--border);">
+                <h4 style="margin-bottom:12px;">Add Delivery Address</h4>
+                <div class="form-row">
+                  <div class="form-group"><label>Label</label><input id="na-label" class="form-control" value="Home" /></div>
+                  <div class="form-group"><label>Recipient Name *</label><input id="na-name" class="form-control" required value="${escapeHtml((API.getUser() || {}).full_name || '')}" /></div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group"><label>Phone *</label><input id="na-phone" class="form-control" required value="${escapeHtml((API.getUser() || {}).phone || '')}" /></div>
+                  <div class="form-group"><label>City *</label><input id="na-city" class="form-control" required placeholder="Dera Ghazi Khan" /></div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group"><label>Address Line *</label><input id="na-line" class="form-control" required placeholder="House / Street / Area" /></div>
+                  <div class="form-group"><label>Postal Code</label><input id="na-postal" class="form-control" placeholder="32200" /></div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm" id="save-addr-btn"><i data-lucide="save" class="icon-sm"></i> Save Address</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3 style="display:flex;align-items:center;gap:8px;"><i data-lucide="credit-card" style="color:var(--purple);"></i>2. Payment Method</h3>
+              </div>
+              ${[
+                { name: 'Cash on Delivery', icon: 'banknote', desc: 'Pay in cash upon delivery. Recorded with Pending status.' },
+                { name: 'Card', icon: 'credit-card', desc: 'Recorded as Pending (external gateway outside project scope).' },
+                { name: 'Bank Transfer', icon: 'landmark', desc: 'Recorded as Pending until verified in Admin Payments.' },
+              ].map((m) => `
+                <label class="payment-option ${selectedMethod === m.name ? 'selected' : ''}" onclick="selectMethod('${m.name}')">
+                  <input type="radio" name="payment_method" value="${m.name}" ${selectedMethod === m.name ? 'checked' : ''} style="accent-color:var(--blue);" />
+                  <div class="icon-box ${selectedMethod === m.name ? 'ib-blue' : 'ib-purple'}" style="width:36px;height:36px;"><i data-lucide="${m.icon}" class="icon-sm"></i></div>
+                  <div><strong>${m.name}</strong><div style="font-size:12px;color:var(--ink-muted);">${m.desc}</div></div>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="card summary-card">
+            <h3 style="margin-bottom:14px;">Order Summary</h3>
+            <div style="border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:10px;">
+              ${items.map((item) => `
+                <div style="display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:8px;gap:10px;">
+                  <span>${escapeHtml(item.product_name)} &times; ${item.quantity}</span>
+                  <strong class="tabular">${formatPKR(item.line_total)}</strong>
+                </div>
+              `).join('')}
+            </div>
+            <div class="summary-row"><span>Subtotal</span><span class="tabular">${formatPKR(summary.subtotal)}</span></div>
+            <div class="summary-row"><span>Delivery Charge</span><span class="tabular" style="color:${summary.delivery_charge === 0 ? 'var(--emerald)' : 'inherit'};font-weight:600;">${summary.delivery_charge === 0 ? 'FREE' : formatPKR(summary.delivery_charge)}</span></div>
+            <div class="summary-row total"><span>Total Payable</span><span class="tabular">${formatPKR(summary.total)}</span></div>
+            <p style="font-size:12px;color:var(--ink-muted);margin:12px 0 16px;">Executes inside one atomic PostgreSQL transaction with address snapshot and single trigger stock deduction.</p>
+            <button type="button" class="btn btn-emerald btn-block btn-lg" id="place-order-btn" ${!selectedAddressId ? 'disabled' : ''}>
+              <i data-lucide="check-circle-2"></i><span>Place Order (${formatPKR(summary.total)})</span>
+            </button>
+          </div>
+        </div>
+      `;
+      initIcons();
+
+      document.getElementById('toggle-new-addr-btn').addEventListener('click', () => {
+        const f = document.getElementById('new-address-form');
+        f.style.display = f.style.display === 'none' ? 'block' : 'none';
+      });
+      document.getElementById('new-address-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          const res = await API.post('/customer/addresses', {
+            address_label: document.getElementById('na-label').value.trim(),
+            recipient_name: document.getElementById('na-name').value.trim(),
+            phone: document.getElementById('na-phone').value.trim(),
+            city: document.getElementById('na-city').value.trim(),
+            address_line: document.getElementById('na-line').value.trim(),
+            postal_code: document.getElementById('na-postal').value.trim(),
+            is_default: addresses.length === 0,
+          });
+          addresses.unshift(res.address);
+          selectedAddressId = res.address.address_id;
+          showToast('Address saved!', 'success');
+          renderCheckout();
+        } catch (err) {
+          alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+          initIcons();
+        }
+      });
+      document.getElementById('place-order-btn').addEventListener('click', placeOrder);
+    }
+
+    function selectAddress(id) { selectedAddressId = id; renderCheckout(); }
+    function selectMethod(method) { selectedMethod = method; renderCheckout(); }
+
+    async function placeOrder() {
+      if (!selectedAddressId) return;
+      const btn = document.getElementById('place-order-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<span>Placing order...</span>';
+      alertBox.innerHTML = '';
+      try {
+        const res = await API.post('/checkout', { address_id: selectedAddressId, payment_method: selectedMethod });
+        showToast('Order placed successfully!', 'success');
+        window.location.href = `/order-confirmation.html?order_id=${res.order.order_id}`;
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="check-circle-2"></i><span>Place Order (${formatPKR(cartData.summary.total)})</span>`;
+        initIcons();
+      }
+    }
+
+    loadCheckout();
+  </script>
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile &amp; Addresses — CartCraft</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <div id="site-header-slot"></div>
+
+  <main class="container portal-layout">
+    <aside class="sidebar">
+      <div class="sidebar-title">My Account</div>
+      <a href="/dashboard.html" class="sidebar-link"><i data-lucide="layout-dashboard" class="icon-sm"></i>Dashboard</a>
+      <a href="/profile.html" class="sidebar-link active"><i data-lucide="map-pin" class="icon-sm"></i>Profile &amp; Addresses</a>
+      <a href="/orders.html" class="sidebar-link"><i data-lucide="package" class="icon-sm"></i>Order History</a>
+      <a href="/cart.html" class="sidebar-link"><i data-lucide="shopping-cart" class="icon-sm"></i>Shopping Cart</a>
+      <a href="/products.html" class="sidebar-link"><i data-lucide="shopping-bag" class="icon-sm"></i>Browse Products</a>
+    </aside>
+
+    <section style="display:grid;gap:20px;">
+      <div>
+        <h1 style="font-size:30px;font-weight:800;">Profile &amp; Addresses</h1>
+        <p style="color:var(--ink-muted);margin:4px 0 0;">Manage your account details, password, and delivery address book.</p>
+      </div>
+      <div id="page-alert"></div>
+
+      <div class="card">
+        <div class="card-head"><h3 style="display:flex;align-items:center;gap:8px;"><i data-lucide="user" style="color:var(--blue);"></i>Personal Information</h3></div>
+        <form id="profile-form">
+          <div class="form-row">
+            <div class="form-group"><label>Full Name *</label><input id="p-name" class="form-control" required /></div>
+            <div class="form-group"><label>Email (Read-only)</label><input id="p-email" class="form-control" disabled style="background:var(--surface-alt);" /></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Phone Number</label><input id="p-phone" class="form-control" /></div>
+            <div class="form-group"><label>City / Default Address</label><input id="p-address" class="form-control" /></div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="save" class="icon-sm"></i>Save Profile</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3 style="display:flex;align-items:center;gap:8px;"><i data-lucide="map-pin" style="color:var(--emerald);"></i>Saved Delivery Addresses</h3>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openAddressModal()"><i data-lucide="plus" class="icon-sm"></i>Add Address</button>
+        </div>
+        <div id="addresses-list" class="address-grid"><div class="loading-state"><div class="spinner"></div>Loading...</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3 style="display:flex;align-items:center;gap:8px;"><i data-lucide="lock" style="color:var(--purple);"></i>Change Password</h3></div>
+        <form id="password-form">
+          <div class="form-row">
+            <div class="form-group"><label>Current Password</label><input id="pw-current" type="password" class="form-control" required /></div>
+            <div class="form-group"><label>New Password (min 6 chars)</label><input id="pw-new" type="password" class="form-control" minlength="6" required /></div>
+          </div>
+          <button type="submit" class="btn btn-purple btn-sm"><i data-lucide="key-round" class="icon-sm"></i>Update Password</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="address-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="addr-modal-title">Add Delivery Address</h3>
+        <button class="modal-close" onclick="closeAddressModal()"><i data-lucide="x" class="icon-sm"></i></button>
+      </div>
+      <form id="addr-modal-form">
+        <input type="hidden" id="am-id" />
+        <div class="form-row">
+          <div class="form-group"><label>Label</label><input id="am-label" class="form-control" value="Home" /></div>
+          <div class="form-group"><label>Recipient Name *</label><input id="am-name" class="form-control" required /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Phone *</label><input id="am-phone" class="form-control" required /></div>
+          <div class="form-group"><label>City *</label><input id="am-city" class="form-control" required /></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>Address Line *</label><input id="am-line" class="form-control" required /></div>
+          <div class="form-group"><label>Postal Code</label><input id="am-postal" class="form-control" /></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:8px;margin-bottom:18px;font-size:13.5px;font-weight:500;">
+          <input type="checkbox" id="am-default" style="accent-color:var(--blue);" /> Set as default delivery address
+        </label>
+        <div style="display:flex;gap:10px;justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" onclick="closeAddressModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Address</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="site-footer-slot"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script>
+    renderLayout('dashboard');
+    let savedAddresses = [];
+    const alertBox = document.getElementById('page-alert');
+
+    async function loadProfileAndAddresses() {
+      if (!requireCustomerPage()) return;
+      try {
+        const [profData, addrData] = await Promise.all([API.get('/customer/profile'), API.get('/customer/addresses')]);
+        const p = profData.profile;
+        document.getElementById('p-name').value = p.full_name || '';
+        document.getElementById('p-email').value = p.email || '';
+        document.getElementById('p-phone').value = p.phone || '';
+        document.getElementById('p-address').value = p.address || '';
+        savedAddresses = addrData.addresses || [];
+        renderAddresses();
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+        initIcons();
+      }
+    }
+
+    function renderAddresses() {
+      const box = document.getElementById('addresses-list');
+      if (!savedAddresses.length) {
+        box.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No saved addresses yet.</div>`;
+        return;
+      }
+      box.innerHTML = savedAddresses.map((a) => `
+        <div class="address-option ${a.is_default ? 'selected' : ''}" style="cursor:default;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong>${escapeHtml(a.address_label || 'Address')}</strong>
+            ${a.is_default ? '<span class="badge badge-active">Default</span>' : ''}
+          </div>
+          <div style="font-weight:600;">${escapeHtml(a.recipient_name)}</div>
+          <div style="font-size:13px;color:var(--ink-secondary);">${escapeHtml(a.address_line)}, ${escapeHtml(a.city)} ${a.postal_code ? escapeHtml(a.postal_code) : ''}</div>
+          <div style="font-size:12px;color:var(--ink-muted);margin-top:4px;">${escapeHtml(a.phone)}</div>
+          <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+            ${!a.is_default ? `<button class="btn btn-secondary btn-sm" onclick="setDefaultAddress(${a.address_id})">Set Default</button>` : ''}
+            <button class="btn btn-secondary btn-sm" onclick="openAddressModal(${a.address_id})"><i data-lucide="pencil" class="icon-sm"></i> Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteAddress(${a.address_id})"><i data-lucide="trash-2" class="icon-sm"></i></button>
+          </div>
+        </div>
+      `).join('');
+      initIcons();
+    }
+
+    function openAddressModal(id = null) {
+      const addr = id ? savedAddresses.find((a) => a.address_id === id) : null;
+      document.getElementById('addr-modal-title').textContent = addr ? 'Edit Address' : 'Add Delivery Address';
+      document.getElementById('am-id').value = addr ? addr.address_id : '';
+      document.getElementById('am-label').value = addr ? addr.address_label || '' : 'Home';
+      document.getElementById('am-name').value = addr ? addr.recipient_name : (API.getUser()?.full_name || '');
+      document.getElementById('am-phone').value = addr ? addr.phone : (API.getUser()?.phone || '');
+      document.getElementById('am-city').value = addr ? addr.city : '';
+      document.getElementById('am-line').value = addr ? addr.address_line : '';
+      document.getElementById('am-postal').value = addr ? addr.postal_code || '' : '';
+      document.getElementById('am-default').checked = addr ? addr.is_default : savedAddresses.length === 0;
+      document.getElementById('address-modal').classList.add('open');
+      initIcons();
+    }
+    function closeAddressModal() { document.getElementById('address-modal').classList.remove('open'); }
+
+    document.getElementById('addr-modal-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('am-id').value;
+      const payload = {
+        address_label: document.getElementById('am-label').value.trim(),
+        recipient_name: document.getElementById('am-name').value.trim(),
+        phone: document.getElementById('am-phone').value.trim(),
+        city: document.getElementById('am-city').value.trim(),
+        address_line: document.getElementById('am-line').value.trim(),
+        postal_code: document.getElementById('am-postal').value.trim(),
+        is_default: document.getElementById('am-default').checked,
+      };
+      try {
+        if (id) await API.put(`/customer/addresses/${id}`, payload);
+        else await API.post('/customer/addresses', payload);
+        closeAddressModal();
+        showToast(id ? 'Address updated' : 'Address added', 'success');
+        loadProfileAndAddresses();
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+
+    async function setDefaultAddress(id) {
+      try { await API.put(`/customer/addresses/${id}/default`, {}); showToast('Default updated', 'success'); loadProfileAndAddresses(); }
+      catch (err) { showToast(err.message, 'error'); }
+    }
+    async function deleteAddress(id) {
+      if (!confirm('Delete this saved address? Existing orders retain their saved delivery snapshot.')) return;
+      try { await API.del(`/customer/addresses/${id}`); showToast('Address deleted'); loadProfileAndAddresses(); }
+      catch (err) { showToast(err.message, 'error'); }
+    }
+
+    document.getElementById('profile-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await API.put('/customer/profile', {
+          full_name: document.getElementById('p-name').value.trim(),
+          phone: document.getElementById('p-phone').value.trim(),
+          address: document.getElementById('p-address').value.trim(),
+        });
+        API.setSession(API.getToken(), res.profile);
+        alertBox.innerHTML = `<div class="alert alert-success"><i data-lucide="check-circle-2"></i>Profile updated successfully.</div>`;
+        initIcons();
+        showToast('Profile saved', 'success');
+      } catch (err) { alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`; initIcons(); }
+    });
+
+    document.getElementById('password-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await API.put('/customer/password', {
+          current_password: document.getElementById('pw-current').value,
+          new_password: document.getElementById('pw-new').value,
+        });
+        document.getElementById('password-form').reset();
+        alertBox.innerHTML = `<div class="alert alert-success"><i data-lucide="check-circle-2"></i>Password changed successfully.</div>`;
+        initIcons();
+        showToast('Password updated', 'success');
+      } catch (err) { alertBox.innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`; initIcons(); }
+    });
+
+    loadProfileAndAddresses();
+  </script>
+</body>
+</html>

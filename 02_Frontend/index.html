@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CartCraft — Modern E-Commerce Store</title>
+  <link rel="stylesheet" href="/css/style.css" />
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+  <div id="site-header-slot"></div>
+
+  <main>
+    <!-- Vibrant Hero Showcase -->
+    <section class="container">
+      <div class="hero-shell animate-in">
+        <div class="hero-copy">
+          <span class="hero-badge"><i data-lucide="zap" class="icon-sm"></i> Live PostgreSQL Storefront</span>
+          <h1>Shop smarter. <span class="highlight-yellow">Track every order</span> in real time.</h1>
+          <p>Discover electronics, fashion, home appliances, and daily essentials with live stock validation, instant cart updates, and seamless Cash on Delivery.</p>
+          <div class="hero-actions">
+            <a href="/products.html" class="btn btn-white btn-lg">
+              <i data-lucide="shopping-bag"></i><span>Shop Collection</span>
+            </a>
+            <a href="/products.html?sort=bestselling" class="btn btn-outline-white btn-lg">
+              <i data-lucide="flame"></i><span>Best Sellers</span>
+            </a>
+          </div>
+          <div class="hero-metrics">
+            <div class="hero-metric"><strong id="hero-prod-count">—</strong><span>Active Products</span></div>
+            <div class="hero-metric"><strong id="hero-cat-count">—</strong><span>Departments</span></div>
+            <div class="hero-metric"><strong>COD</strong><span>Nationwide</span></div>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <img src="/assets/images/hero-banner.png" alt="Curated CartCraft products" />
+          <div class="hero-float-card">
+            <div class="float-icon"><i data-lucide="shield-check"></i></div>
+            <div>
+              <strong>Atomic Stock Sync</strong>
+              <span>Verified via PostgreSQL triggers</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Colorful Value Props -->
+      <div class="trust-grid">
+        <div class="trust-item animate-in delay-1">
+          <div class="icon-box ib-blue"><i data-lucide="database"></i></div>
+          <div><h4>Live Inventory</h4><p>Real-time stock from PostgreSQL.</p></div>
+        </div>
+        <div class="trust-item animate-in delay-2">
+          <div class="icon-box ib-emerald"><i data-lucide="truck"></i></div>
+          <div><h4>Free Delivery 5,000+</h4><p>Flat Rs. 200 below threshold.</p></div>
+        </div>
+        <div class="trust-item animate-in delay-3">
+          <div class="icon-box ib-orange"><i data-lucide="banknote"></i></div>
+          <div><h4>Cash on Delivery</h4><p>Honest pending payment tracking.</p></div>
+        </div>
+        <div class="trust-item animate-in delay-4">
+          <div class="icon-box ib-purple"><i data-lucide="map-pin"></i></div>
+          <div><h4>Address Snapshots</h4><p>Old orders stay permanently intact.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Categories -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Shop by Department</h2>
+            <p>Browse curated categories pulled directly from the live database.</p>
+          </div>
+          <a href="/products.html" class="link-arrow">View All <i data-lucide="arrow-right" class="icon-sm"></i></a>
+        </div>
+        <div id="home-categories" class="category-grid">
+          <div class="skeleton" style="height: 150px; border-radius: var(--r-md);"></div>
+          <div class="skeleton" style="height: 150px; border-radius: var(--r-md);"></div>
+          <div class="skeleton" style="height: 150px; border-radius: var(--r-md);"></div>
+          <div class="skeleton" style="height: 150px; border-radius: var(--r-md);"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Featured Products -->
+    <section class="section" style="padding-top: 8px;">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Featured Products</h2>
+            <p>Ready-to-ship catalog items with live availability badges.</p>
+          </div>
+          <a href="/products.html" class="link-arrow">Browse All <i data-lucide="arrow-right" class="icon-sm"></i></a>
+        </div>
+        <div id="home-featured" class="product-grid"></div>
+      </div>
+    </section>
+
+    <!-- Energetic Promo Band -->
+    <section class="section" style="padding-top: 10px;">
+      <div class="container">
+        <div class="promo-band animate-in">
+          <div>
+            <span class="hero-badge" style="margin-bottom: 14px;"><i data-lucide="sparkles" class="icon-sm"></i> Transactional Reliability</span>
+            <h2>From cart to confirmation in one atomic transaction.</h2>
+            <p>Every checkout locks your active cart, snapshots your delivery address, transfers items, deducts stock once via trigger, and generates a verifiable payment record.</p>
+            <div class="hero-actions" style="margin-bottom: 0;">
+              <a href="/register.html" class="btn btn-white">Create Free Account</a>
+              <a href="/admin.html" class="btn btn-outline-white"><i data-lucide="bar-chart-3" class="icon-sm"></i><span>Admin Console</span></a>
+            </div>
+          </div>
+          <div class="promo-tiles">
+            <div class="promo-tile"><strong id="promo-prod-count">—</strong><span>Active Products</span></div>
+            <div class="promo-tile"><strong id="promo-cat-count">—</strong><span>Categories</span></div>
+            <div class="promo-tile"><strong>11</strong><span>PostgreSQL Tables</span></div>
+            <div class="promo-tile"><strong>100%</strong><span>Live API Data</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Best Sellers -->
+    <section class="section" style="padding-top: 8px;">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Best-Selling Picks</h2>
+            <p>Ranked directly from completed and active non-cancelled orders.</p>
+          </div>
+          <a href="/products.html?sort=bestselling" class="link-arrow">See All <i data-lucide="arrow-right" class="icon-sm"></i></a>
+        </div>
+        <div id="home-bestsellers" class="product-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="site-footer-slot"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/layout.js"></script>
+  <script>
+    renderLayout('home');
+    document.getElementById('home-featured').innerHTML = renderSkeletonCards(4);
+    document.getElementById('home-bestsellers').innerHTML = renderSkeletonCards(4);
+
+    const catThemes = [
+      { color: '#2563EB', box: 'ib-blue', icon: 'cpu' },
+      { color: '#7C3AED', box: 'ib-purple', icon: 'shirt' },
+      { color: '#0D9488', box: 'ib-teal', icon: 'lamp' },
+      { color: '#F97316', box: 'ib-orange', icon: 'watch' },
+    ];
+
+    function pickCatTheme(name, idx) {
+      const n = String(name || '').toLowerCase();
+      if (n.includes('electr')) return { color: '#2563EB', box: 'ib-blue', icon: 'headphones' };
+      if (n.includes('cloth')) return { color: '#EC4899', box: 'ib-pink', icon: 'shirt' };
+      if (n.includes('home')) return { color: '#0D9488', box: 'ib-teal', icon: 'home' };
+      if (n.includes('access')) return { color: '#F97316', box: 'ib-orange', icon: 'watch' };
+      return catThemes[idx % catThemes.length];
+    }
+
+    async function loadHome() {
+      try {
+        const [catData, featData, bestData] = await Promise.all([
+          API.get('/categories'),
+          API.get('/products?sort=featured'),
+          API.get('/products?sort=bestselling'),
+        ]);
+
+        const categories = catData.categories || [];
+        const featured = featData.products || [];
+        const best = bestData.products || [];
+
+        document.getElementById('hero-prod-count').textContent = featured.length;
+        document.getElementById('hero-cat-count').textContent = categories.length;
+        document.getElementById('promo-prod-count').textContent = featured.length;
+        document.getElementById('promo-cat-count').textContent = categories.length;
+
+        document.getElementById('home-categories').innerHTML = categories.length
+          ? categories.map((c, idx) => {
+              const t = pickCatTheme(c.category_name, idx);
+              return `
+                <a href="/products.html?category=${c.category_id}" class="category-card animate-in" style="--cat-color: ${t.color};">
+                  <div class="cat-top">
+                    <div class="icon-box ${t.box}"><i data-lucide="${t.icon}"></i></div>
+                    <span class="cat-count">${c.product_count} ${c.product_count === 1 ? 'item' : 'items'}</span>
+                  </div>
+                  <div>
+                    <h3>${escapeHtml(c.category_name)}</h3>
+                    <p>${escapeHtml(c.description || '')}</p>
+                  </div>
+                  <span class="link-arrow" style="color: ${t.color};">Explore <i data-lucide="arrow-right" class="icon-sm"></i></span>
+                </a>
+              `;
+            }).join('')
+          : '<div class="empty-state">No categories available yet.</div>';
+
+        document.getElementById('home-featured').innerHTML = featured.length
+          ? featured.slice(0, 4).map((p) => renderProductCard(p)).join('')
+          : '<div class="empty-state">No products available yet.</div>';
+
+        document.getElementById('home-bestsellers').innerHTML = best.length
+          ? best.slice(0, 4).map((p) => renderProductCard(p, { badge: p.total_sold > 0 ? 'Best Seller' : '' })).join('')
+          : '<div class="empty-state">No best sellers yet.</div>';
+
+        initIcons();
+      } catch (err) {
+        document.getElementById('home-categories').innerHTML = `<div class="alert alert-error"><i data-lucide="alert-circle"></i>${escapeHtml(err.message)}</div>`;
+        initIcons();
+      }
+    }
+
+    loadHome();
+  </script>
+</body>
+</html>
